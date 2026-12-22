@@ -1,48 +1,32 @@
 {
-  "name": "",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "langchainjs-chat-with-your-github",
+  "version": "2.0.0",
+  "description": "Ask questions about a GitHub repository using LangChain.js and OpenAI",
   "type": "module",
-  "license": "AGPL-version-3.0",
-  "private": false,
+  "license": "MIT",
+  "private": true,
   "engines": {
-    "node": ">= 14.0.0",
-    "npm": ">= 6.0.0"
+    "node": ">=22.18.0"
   },
-  "homepage": "",
   "repository": {
     "type": "git",
-    "url": ""
+    "url": "git+https://github.com/BenGardiner123/langchainjs-chat-with-your-github.git"
   },
-  "bugs": "",
-  "keywords": [],
-  "author": {
-    "name": "",
-    "email": "",
-    "url": ""
-  },
-  "contributors": [],
   "scripts": {
     "build": "tsc",
-    "start": "node ./dist/app.js",
-    "dev": "ts-node --esm ./src/app.ts"
+    "start": "node --env-file-if-exists=.env dist/app.js",
+    "dev": "node --env-file-if-exists=.env src/app.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@pinecone-database/pinecone": "^0.0.10",
-    "@types/node": "^18.15.10",
-    "dotenv": "^16.0.3",
-    "hnswlib-node": "^1.4.2",
-    "ignore": "^5.2.4",
-    "js-yaml": "^4.1.0",
-    "langchain": "^0.0.92",
-    "openai": "^3.2.1",
-    "pinecone": "^0.1.0",
-    "serpapi": "^1.1.1",
-    "typescript": "^5.0.2"
+    "@langchain/classic": "^1.0.68",
+    "@langchain/core": "^1.5.7",
+    "@langchain/openai": "^1.9.1",
+    "@langchain/textsplitters": "^1.0.2"
   },
   "devDependencies": {
-    "@types/js-yaml": "^4.0.5",
-    "ts-node": "^10.9.1"
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
   }
 }

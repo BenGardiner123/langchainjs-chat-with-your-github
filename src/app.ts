@@ -1,101 +1,42 @@
-import { OpenAI } from "langchain/llms/openai";
-import { GithubRepoLoader } from "langchain/document_loaders/web/github";
-import { HNSWLib } from "langchain/vectorstores";
-import { OpenAIEmbeddings } from "langchain/embeddings/openai";
-import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
-import { RetrievalQAChain } from "langchain/chains";
-import { Document } from "langchain/document";
-import * as fs from "fs";
-import * as dotenv from "dotenv";
-dotenv.config();
+import { ChatOpenAI, OpenAIEmbeddings } from "@langchain/openai";
+import { answerQuestion } from "./answer.ts";
+import { loadRepoFiles, type Repo } from "./github.ts";
+import { openRepoIndex } from "./repo-index.ts";
 
-function normalizeDocuments(docs: Document<Record<string, any>>[]) {
-  return docs.map((doc) => {
-    if (typeof doc.pageContent === "string") {
-      return doc.pageContent;
-    } else if (Array.isArray(doc.pageContent)) {
-      return (doc.pageContent as string[]).join("\n");
-    }
-    throw new Error("Invalid pageContent type");
-  });
-}
+const REPO: Repo = { owner: "BenGardiner123", name: "langchainjs-typescript", branch: "main" };
+const QUESTION =
+  'What can you tell me about the repository? Be specific. Can you see a folder called "src"? If you can, what are the names of the files inside it?';
 
-const model = new OpenAI({
-  openAIApiKey: process.env.OPENAI_API_KEY,
-});
+const CHAT_MODEL = "gpt-6-luna";
+const EMBEDDING_MODEL = "text-embedding-3-small";
+const CACHE_FILE = ".cache/repo-index.json";
 
-async function loadDocuments() {
-  console.log("Loading docs");
-  const loader = new GithubRepoLoader(
-    "https://github.com/BenGardiner123/langchainjs-typescript",
-    {
-      branch: "main",
-      recursive: true,
-      unknown: "warn",
-      accessToken: process.env.GITHUB_ACCESS_TOKEN,
-    }
-  );
-  const docs = await loader.load();
-  console.log("Docs loaded", docs);
-  return docs;
-}
-
-export const run = async () => {
-  const directory = "./vectorstore";
-
-  try {
-    // Check if the files exist in the directory
-    const argsFileExists = fs.existsSync(`${directory}/args.json`);
-    const docstoreFileExists = fs.existsSync(`${directory}/docstore.json`);
-
-    // To save money and time, we only want to load the documents and create the vector store if we need to
-    if (!argsFileExists || !docstoreFileExists) {
-      // At least one of the files doesn't exist in the directory
-      // Load documents, create vector store, and save them
-
-      const docs = await loadDocuments();
-
-      const textSplitter = new RecursiveCharacterTextSplitter({
-        chunkSize: 1000,
-      });
-
-      const normalizedDocs = normalizeDocuments(docs);
-
-      const splitDocs = await textSplitter.createDocuments(normalizedDocs);
-
-      // Create a vector store for the documents using HNSWLib
-      const vectorStore = await HNSWLib.fromDocuments(
-        splitDocs,
-        new OpenAIEmbeddings()
-      );
-
-      // Save the vector store to the directory
-      await vectorStore.save(directory);
-    }
-
-    // Load the vector store from the directory
-    const loadedVectorStore = await HNSWLib.load(
-      directory,
-      new OpenAIEmbeddings()
-    );
-    // Create a chain that uses the OpenAI LLM and HNSWLib vector store.
-    const chain = RetrievalQAChain.fromLLM(
-      model,
-      loadedVectorStore.asRetriever()
-    );
-    const res = await chain.call({
-      query: `What can you tell me about the repository ? be specific Can you see a folder called "src". If you can see a folder called "src" can you tell me the name of the files inside it?`,
-    });
-    console.log({ res });
-
-    // const followUp = await chain.call({
-    //   query: `Can you see a folder called "src". If you can see a folder called "src" can you tell me the name of the files inside it?`,
-    //   context: res.context,
-    // });
-    // console.log({ followUp });
-  } catch (error) {
-    console.error("An error occurred:", error);
+async function main() {
+  // Check this first, so a missing key fails before any files are downloaded.
+  if (!process.env.OPENAI_API_KEY) {
+    throw new Error("OPENAI_API_KEY is not set. Add it to a .env file in the project root.");
   }
-};
 
-run();
+  const { store, paths } = await openRepoIndex({
+    cacheFile: CACHE_FILE,
+    // The embedding model is included because numbers from two different models can't be compared.
+    key: `${REPO.owner}/${REPO.name}#${REPO.branch}:${EMBEDDING_MODEL}`,
+    embeddings: new OpenAIEmbeddings({ model: EMBEDDING_MODEL }),
+    loadFiles: async () => {
+      console.log(`Loading ${REPO.owner}/${REPO.name}...`);
+      const files = await loadRepoFiles(REPO, process.env.GITHUB_ACCESS_TOKEN);
+      console.log(`Loaded ${files.length} files`);
+      return files;
+    },
+  });
+
+  console.log(await answerQuestion(QUESTION, { store, paths, model: new ChatOpenAI({ model: CHAT_MODEL }) }));
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error);
+  // Tell the terminal or CI that the run failed, without cutting off anything still being printed.
+  process.exitCode = 1;
+}
